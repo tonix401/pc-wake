@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Press the PC's power button via the pc-wake board.
+# Usage: wake-pc [host]    (default: $PC_WAKE_HOST, else 192.168.178.143)
+#
+# The shared secret comes from $PC_WAKE_KEYFILE, else ~/.config/pc-wake/secret (mode 600),
+# else WAKE_SECRET in pc-wake/secrets.h next to this script. With python3 it is never on a command line.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+host="${1:-${PC_WAKE_HOST:-192.168.178.143}}"
+keyfile="${PC_WAKE_KEYFILE:-$HOME/.config/pc-wake/secret}"
+
+if [ -r "$keyfile" ]; then
+  key=$(cat "$keyfile")
+elif [ -r "$here/pc-wake/secrets.h" ]; then
+  key=$(grep -o 'WAKE_SECRET "[0-9a-f]*"' "$here/pc-wake/secrets.h" | cut -d'"' -f2)
+fi
+[ -n "${key:-}" ] || { echo "no secret: put it in $keyfile" >&2; exit 1; }
+
+hmac() {  # hmac <nonce>: hex HMAC-SHA256 of the nonce with $key
+  if command -v python3 >/dev/null; then  # key goes through the environment, not argv
+    KEY="$key" python3 -c 'import hmac,hashlib,os,sys;print(hmac.new(os.environ["KEY"].encode(),sys.argv[1].encode(),hashlib.sha256).hexdigest())' "$1"
+  else  # openssl has no way to read the key privately: it is visible in ps for a moment
+    printf %s "$1" | openssl dgst -sha256 -hmac "$key" -r | cut -d' ' -f1
+  fi
+}
+
+nonce=$(curl -fsS --max-time 5 "http://$host/nonce")
+curl -fsS --max-time 5 -X POST -H "X-Auth: $(hmac "$nonce")" "http://$host/wake"
+echo
