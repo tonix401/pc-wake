@@ -1,13 +1,29 @@
 #!/usr/bin/env bash
 # Press the PC's power button via the pc-wake board.
-# Usage: wake-pc [host]    (default: $PC_WAKE_HOST, else 192.168.178.143)
+# Usage: wake-pc [host]           press the power button
+#        wake-pc check [host]     test the secret: prints "ok" or fails with 403, without pressing
+#        wake-pc health [host]    print the board's health JSON (temperature, uptime, heap, Wi-Fi), no secret needed
+# Host defaults to $PC_WAKE_HOST, else 192.168.178.143.
 #
 # The shared secret comes from $PC_WAKE_KEYFILE, else ~/.config/pc-wake/secret (mode 600),
 # else WAKE_SECRET in pc-wake/secrets.h next to this script. With python3 it is never on a command line.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+cmd=wake  # also the endpoint name: wake, check or health
+case "${1:-}" in
+  health | check)
+    cmd=$1
+    shift
+    ;;
+esac
 host="${1:-${PC_WAKE_HOST:-192.168.178.143}}"
+
+if [ "$cmd" = health ]; then
+  curl -fsS --max-time 5 "http://$host/health"
+  echo
+  exit
+fi
 keyfile="${PC_WAKE_KEYFILE:-$HOME/.config/pc-wake/secret}"
 
 if [ -r "$keyfile" ]; then
@@ -26,5 +42,5 @@ hmac() {  # hmac <nonce>: hex HMAC-SHA256 of the nonce with $key
 }
 
 nonce=$(curl -fsS --max-time 5 "http://$host/nonce")
-curl -fsS --max-time 5 -X POST -H "X-Auth: $(hmac "$nonce")" "http://$host/wake"
+curl -fsS --max-time 5 -X POST -H "X-Auth: $(hmac "$nonce")" "http://$host/$cmd"
 echo
