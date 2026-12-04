@@ -149,6 +149,9 @@ void setup() {
   Serial.printf("pc-wake, sketch built %s %s, pin %d\n", __DATE__, __TIME__, PIN_PWR);
 
   WiFi.mode(WIFI_STA);
+#ifdef STATIC_IP
+  WiFi.config(IPAddress(STATIC_IP), IPAddress(GATEWAY), IPAddress(SUBNET), IPAddress(DNS_IP));
+#endif
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   while (WiFi.status() != WL_CONNECTED && millis() < 20000) delay(250);
